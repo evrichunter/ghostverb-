@@ -3,13 +3,16 @@
 #include "AudioCaptureEngine.h"
 #include "AudioRenderer.h"
 #include "Params.h"
+#include "PreChopEngine.h"
+#include "Presets.h"
 #include "PreviewPlayer.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 
 namespace gv
 {
-class GhostVerbAudioProcessor : public juce::AudioProcessor
+class GhostVerbAudioProcessor : public juce::AudioProcessor,
+                                private juce::Timer
 {
 public:
     enum class PreviewKind { None = 0, Selection = 1, Result = 2 };
@@ -22,9 +25,12 @@ public:
     // AudioProcessor
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override                       { preChop.reset(); }
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlock;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using juce::AudioProcessor::processBlockBypassed;
     bool supportsDoublePrecisionProcessing() const override { return false; }
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -32,7 +38,7 @@ public:
     const juce::String getName() const override { return "GHOST VERB"; }
     bool acceptsMidi() const override  { return false; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override;
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -62,11 +68,53 @@ public:
 
     juce::File makeTempFile (int lengthIndex, double bpm);
 
+    /** File to hand to the DAW. It is a copy in a permanent folder: a playlist clip keeps pointing at the file it was
+        dropped from, and the temp folder is deleted with the plugin. Returns an empty File and fills `error` on failure. */
+    juce::File getFileForDrag (juce::String& error);
+    juce::File rendersFolder;
+
+    /** True when a control, the selection or the tempo changed since the current result was rendered. */
+    bool isResultStale() const;
+
+    //==== Pre-Chop
+    PreChopSettings getPreChopSettings() const noexcept;
+    PreChopPattern getPreChopPattern() const noexcept    { return PreChopPattern::make (getPreChopSettings(), getRate()); }
+    double getRate() const noexcept                      { return currentSampleRate > 0.0 ? currentSampleRate : 48000.0; }
+    double getLookaheadSeconds() const noexcept;          // the choice, whether or not it is engaged
+
+    /** Switch used by the editor. Unlike automation, switching off here also gives the latency back to the host. */
+    void setPreChopFromEditor (bool shouldBeOn);
+    /** Raises the lookahead choice if the current pattern does not fit. */
+    void fitLookahead();
+    /** Applies the wanted latency and tells the host. Message thread / setup only. */
+    void updateLatency();
+
+    bool loadPreset (const PresetManager::Entry&);
+    void stepPreset (int delta);
+
     juce::AudioProcessorValueTreeState apvts;
     AudioCaptureEngine capture;
     AudioRenderer renderer;
+    PreChopEngine preChop;
+    PresetManager presets;
+
+    // editor state that is saved with the session
+    std::atomic<float> editorScale { 1.0f };
+    std::atomic<int> editorPage { 0 };
 
 private:
+    void timerCallback() override                        { updateLatency(); }
+    void readHost() noexcept;
+    void setPlainValue (const char* id, float value);
+    void presetLoaded();
+    AudioRenderer::Key currentKey() const;
+
+    struct Raw { std::atomic<float> *on, *sens, *threshold, *length, *reps, *sync, *rate, *rateMs, *preRoll, *mix, *lookahead, *bypass; } raw {};
+    /** Latency stays engaged once PRE-CHOP has been on, so automating the switch never moves the plugin in time. */
+    std::atomic<bool> lookaheadArmed { false };
+    std::weak_ptr<const AudioRenderer::Output> draggedOutput;
+    juce::File draggedFile;
+
     PreviewPlayer preview;
     std::atomic<double> hostBpm { kFallbackBpm };
     std::atomic<int> hostNum { kFallbackNumerator }, hostDen { kFallbackDenominator };

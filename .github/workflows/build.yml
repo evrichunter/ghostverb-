@@ -27,7 +27,7 @@ jobs:
         run: cmake --build build --config Release --target GhostVerbTests GhostVerbCaptureStress --parallel
 
       - name: Run tests (CTest)
-        run: ctest --test-dir build -C Release --output-on-failure --verbose
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 4
 
       - name: Verify the VST3 exists and collect it
         run: |
@@ -43,16 +43,16 @@ jobs:
       - name: Upload artifact (download it from the Actions run page)
         uses: actions/upload-artifact@v4
         with:
-          name: GHOST-VERB-1.0.0-Windows-x64-VST3
+          name: GHOST-VERB-2.0.0-Windows-x64-VST3
           path: dist/
           if-no-files-found: error
 
       - name: Zip for release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: Compress-Archive -Path dist\* -DestinationPath GHOST-VERB-1.0.0-Windows-x64-VST3.zip
+        run: Compress-Archive -Path dist\* -DestinationPath GHOST-VERB-2.0.0-Windows-x64-VST3.zip
 
       - name: Attach to GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: GHOST-VERB-1.0.0-Windows-x64-VST3.zip
+          files: GHOST-VERB-2.0.0-Windows-x64-VST3.zip

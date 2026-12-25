@@ -107,6 +107,14 @@ void AudioRenderer::execute (Job& job)
 
     auto out = std::make_shared<Output>();
     out->audio = ReverseReverbEngine::extractSwell (full, job.lengthSamples, job.sampleRate, job.settings.outputDb);
+    if (job.chops.has_value())
+    {
+        addChopsBeforeEnd (out->audio, job.selection, *job.chops, job.sampleRate);
+        ReverseReverbEngine::limitPeak (out->audio);
+    }
+    out->attackSample = job.attackSample;
+    out->captureSerial = job.captureSerial;
+    out->key = job.key;
     out->sampleRate = job.sampleRate;
     out->bpm = job.bpm;
     out->numerator = job.numerator;

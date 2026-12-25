@@ -16,3 +16,11 @@ copyright (C) 2026 Evric Hunter.
 - https://rsms.me/inter - (C) 2016 The Inter Project Authors.
 - Licensed under the **SIL Open Font License 1.1** (`Assets/Fonts/Inter-OFL.txt`). `Inter-Regular.ttf` and `Inter-SemiBold.ttf`
   are embedded unmodified in the plugin binary.
+
+## Barlow Condensed typeface
+- https://github.com/jpt/barlow - (C) 2017 The Barlow Project Authors.
+- Licensed under the **SIL Open Font License 1.1** (`Assets/Fonts/BarlowCondensed-OFL.txt`). The SemiBold and Bold styles are embedded unmodified.
+
+## Goldman typeface
+- https://github.com/magictype/goldman - (C) 2018 The Goldman Project Authors.
+- Licensed under the **SIL Open Font License 1.1** (`Assets/Fonts/Goldman-OFL.txt`). `Goldman-Bold.ttf` is embedded unmodified.

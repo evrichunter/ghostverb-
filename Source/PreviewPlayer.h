@@ -28,6 +28,9 @@ private:
     int pos = 0;
     float gain = 0.0f;
     float fadeStep = 1.0f / 96.0f;
+    float lastL = 0.0f, lastR = 0.0f;                  // last value sent out ...
+    float residualL = 0.0f, residualR = 0.0f;          // ... decays from here when a new preview replaces it
+    bool restarted = false;
     std::atomic<bool> playing { false }, stopRequested { false };
     std::atomic<int> posAtomic { 0 }, totalAtomic { 0 };
 };

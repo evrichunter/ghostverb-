@@ -3,6 +3,8 @@
 #include "PluginProcessor.h"
 #include "ReverseReverbEngine.h"
 #include "PluginEditor.h"
+#include "TestHelpers.h"
+#include "Theme.h"
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -19,6 +21,9 @@ void operator delete (void* p) noexcept { std::free (p); }
 void operator delete[] (void* p) noexcept { std::free (p); }
 void operator delete (void* p, std::size_t) noexcept { std::free (p); }
 void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
+
+void startAllocationTracking() { gTrackAllocs = true; gAllocCount = 0; }
+int stopAllocationTracking() { gTrackAllocs = false; return gAllocCount; }
 
 using namespace gv;
 
@@ -86,7 +91,7 @@ namespace
 //==============================================================================
 struct ReverbCoreTests : public juce::UnitTest
 {
-    ReverbCoreTests() : juce::UnitTest ("Reverb core / reverse chain", "GhostVerb") {}
+    ReverbCoreTests() : juce::UnitTest ("Reverb core / reverse chain", "Reverb") {}
 
     void runTest() override
     {
@@ -272,7 +277,7 @@ struct ReverbCoreTests : public juce::UnitTest
 //==============================================================================
 struct CaptureTests : public juce::UnitTest
 {
-    CaptureTests() : juce::UnitTest ("Capture engine", "GhostVerb") {}
+    CaptureTests() : juce::UnitTest ("Capture engine", "Capture") {}
 
     void runTest() override
     {
@@ -423,7 +428,7 @@ struct CaptureTests : public juce::UnitTest
 //==============================================================================
 struct RendererTests : public juce::UnitTest
 {
-    RendererTests() : juce::UnitTest ("Render thread + WAV export", "GhostVerb") {}
+    RendererTests() : juce::UnitTest ("Render thread + WAV export", "Renderer") {}
 
     void runTest() override
     {
@@ -520,7 +525,7 @@ struct RendererTests : public juce::UnitTest
 //==============================================================================
 struct ProcessorTests : public juce::UnitTest
 {
-    ProcessorTests() : juce::UnitTest ("Processor: passthrough, tempo, capture -> generate -> preview", "GhostVerb") {}
+    ProcessorTests() : juce::UnitTest ("Processor: passthrough, tempo, capture -> generate -> preview", "Processor") {}
 
     void runTest() override
     {
@@ -695,7 +700,7 @@ struct ProcessorTests : public juce::UnitTest
 //==============================================================================
 struct EditorRenderTests : public juce::UnitTest
 {
-    EditorRenderTests() : juce::UnitTest ("Editor renders offscreen (construction, layout, palette)", "GhostVerb") {}
+    EditorRenderTests() : juce::UnitTest ("Editor renders offscreen (construction, layout, palette)", "Editor") {}
 
     static int countNear (const juce::Image& img, juce::Colour c, int tol)
     {
@@ -732,13 +737,13 @@ struct EditorRenderTests : public juce::UnitTest
             p.prepareToPlay (sr, 512);
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             expect (ed != nullptr, "no editor");
-            expectEquals (ed->getWidth(), 560);
-            expectEquals (ed->getHeight(), 440);
+            expectEquals (ed->getWidth(), 1000);
+            expectEquals (ed->getHeight(), 640);
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-            expectEquals (img.getWidth(), 560);
-            expect (img.getPixelAt (3, 3) == juce::Colour (0xff111111), "background must be #111111");
-            expect (countNear (img, juce::Colour (0xffc8a96e), 6) > 400, "gold #C8A96E missing");
-            expect (countNear (img, juce::Colour (0xfff4f1ea), 40) > 150, "warm white text missing");
+            expectEquals (img.getWidth(), 1000);
+            expect (img.getPixelAt (3, 3) == theme::ink, "background");
+            expect (countNear (img, theme::violet, 6) > 400, "module accent missing");
+            expect (countNear (img, theme::bone, 40) > 150, "text missing");
             save (img, "ui_empty.png");
             ed.reset();
 
@@ -763,14 +768,15 @@ struct EditorRenderTests : public juce::UnitTest
             expect (waitFor ([&] { return p.renderer.getStatus() == AudioRenderer::Status::Ready; }, 30000), "render");
 
             ed.reset (p.createEditor());
+            dynamic_cast<GhostVerbAudioProcessorEditor&> (*ed).advance (2.0f);
             auto img2 = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-            expect (countNear (img2, juce::Colour (0xffc8a96e), 6) > countNear (img, juce::Colour (0xffc8a96e), 6), "waveform / active controls should add gold");
+            expect (countNear (img2, theme::bone, 6) > countNear (img, theme::bone, 6), "the captured waveform should be visible");
             save (img2, "ui_ready.png");
 
-            ed->setSize (840, 660);                       // resize keeps the 560x440 layout, scaled
+            ed->setSize (1500, 960);                      // resize keeps the layout, scaled
             auto img3 = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-            expectEquals (img3.getWidth(), 840);
-            expect (img3.getPixelAt (5, 5) == juce::Colour (0xff111111), "scaled background");
+            expectEquals (img3.getWidth(), 1500);
+            expect (img3.getPixelAt (5, 5) == theme::ink, "scaled background");
             save (img3, "ui_scaled.png");
             ed.reset();
         }
@@ -783,11 +789,13 @@ static RendererTests rendererTests;
 static ProcessorTests processorTests;
 static EditorRenderTests editorRenderTests;
 
-int main()
+/** No argument: everything. One argument: only that category (this is how CTest runs them in parallel). */
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     juce::UnitTestRunner runner;
-    runner.runAllTests();
+    if (argc > 1) runner.runTestsInCategory (argv[1]);
+    else          runner.runAllTests();
 
     int failures = 0, total = 0;
     for (int i = 0; i < runner.getNumResults(); ++i)
@@ -797,5 +805,5 @@ int main()
         total += r->passes + r->failures;
     }
     juce::Logger::writeToLog ("==== " + juce::String (total) + " checks, " + juce::String (failures) + " failures ====");
-    return failures == 0 ? 0 : 1;
+    return failures == 0 && total > 0 ? 0 : 1;
 }
