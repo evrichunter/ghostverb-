@@ -18,7 +18,9 @@ public:
         const bool on = isOn();
         const auto pattern = proc.getPreChopPattern();
         const double sr = rate();
-        bool dirty = ease (power, on ? 1.0f : 0.0f, dt, 9.0f);
+        const bool ready = proc.hasChops(), auditioning = proc.getPreviewKind() == GhostVerbAudioProcessor::PreviewKind::Chops;
+        bool dirty = ease (power, on || auditioning ? 1.0f : (ready ? 0.7f : 0.0f), dt, 9.0f);
+        if (ready != wordReady) { wordReady = ready; dirty = true; }
 
         const auto bins = feed.getBinsWritten();
         idleTime = bins != lastBins ? 0.0f : juce::jmin (10.0f, idleTime + dt);
@@ -29,7 +31,7 @@ public:
         // ---- which vocal is on screen: the one being played, else the next one in the delay, else the last one heard
         const auto out = feed.getOutputPosition();
         const auto written = feed.getTriggersWritten();
-        if (written < shownIndex) { shownIndex = 0; lastShapeEnd = 0; }  // the engine was prepared again
+        if (written < shownIndex) { shownIndex = 0; lastShapeEnd = 0; proc.selectWord (-1); }  // the engine was prepared again
         std::int64_t pick = written;
         for (auto i = juce::jmax<std::int64_t> (1, written - LiveFeed::numTriggers + 4); i <= written; ++i)
             if (feed.getTrigger (i - 1).onset + (std::int64_t) (0.35 * sr) > out) { pick = i; break; }
@@ -38,6 +40,7 @@ public:
         {
             shownIndex = pick;
             current = feed.getTrigger (pick - 1);
+            proc.selectWord (current.onset);
             clone = 0.0f;
             dirty = true;
         }
@@ -50,7 +53,7 @@ public:
 
         // ---- what is it doing?
         const auto playing = shownIndex > 0 ? current.pattern : pattern;
-        const double t = (double) (out - current.onset) / sr;            // seconds relative to the vocal
+        double t = (double) (out - current.onset) / sr;                  // seconds relative to the vocal
         Stage next = Stage::off;
         activeChop = -1;
         if (on)
@@ -67,6 +70,15 @@ public:
                 else if (t < 0.35)                           next = Stage::vocal;
             }
         }
+        if (auditioning)                                                 // PREVIEW: same picture, driven by the preview player
+        {
+            const auto n = pattern.preRoll + (int) std::ceil (PreChopEngine::wordSeconds * sr);
+            t = ((double) proc.getPreviewPosition() * n - pattern.preRoll) / sr;
+            activeChop = juce::jlimit (0, pattern.count - 1, (int) ((t * sr + pattern.preRoll) / pattern.step));
+            next = t < 0.0 ? Stage::chopping : Stage::vocal;
+            dirty = true;
+        }
+        if (auditioning != audition) { audition = auditioning; dirty = true; }
         if (next != stage) { stage = next; dirty = true; }
         playTime = t;
 
@@ -83,8 +95,8 @@ public:
 
         const double sr = rate();
         const bool playing = stage == Stage::chopping || stage == Stage::vocal || stage == Stage::loaded;
-        const auto pattern = playing && stage != Stage::loaded ? current.pattern : drawn;
-        const int maxOffset = (int) std::ceil (proc.getLookaheadSeconds() * sr);
+        const auto pattern = playing && stage != Stage::loaded && ! audition ? current.pattern : drawn;
+        const int maxOffset = isOn() && ! audition ? (int) std::ceil (proc.getLookaheadSeconds() * sr) : std::numeric_limits<int>::max();   // a WAV has no lookahead
 
         const auto lane = juce::Rectangle<float> (full.getX() + 16.0f, full.getY() + 50.0f, full.getWidth() - 32.0f, full.getHeight() - 78.0f);
         const float xVocal = lane.getX() + lane.getWidth() * 0.70f;
@@ -121,7 +133,7 @@ public:
             if (pattern.offset (k) <= 0) continue;
             const bool ok = pattern.plays (k, maxOffset);
             if (! ok) ++dropped;
-            else if (playing && stage != Stage::loaded && ! pattern.plays (k, current.maxOffset)) continue;   // the previous word was too close
+            else if (playing && ! audition && stage != Stage::loaded && ! pattern.plays (k, current.maxOffset)) continue;   // the previous word was too close
             const float x0 = toX (-(double) pattern.offset (k)), w = (float) (pattern.lengthOf (k) / sr) * pxPerSecond;
             const auto box = juce::Rectangle<float> (x0, lane.getY(), juce::jmax (2.0f, w - 1.0f), lane.getHeight());
 
@@ -250,7 +262,7 @@ private:
         auto colour = theme::acid;
         switch (stage)
         {
-            case Stage::off:       title = "OFF"; detail = "Switch on to repeat the start of each word before it lands"; colour = theme::ash; break;
+            case Stage::off:       title = wordReady ? "WORD READY" : "LIVE OFF"; detail = wordReady ? "Drag the chops to your track, or switch on LIVE" : "Play the vocal to capture a word"; if (! wordReady) colour = theme::ash; break;
             case Stage::paused:    title = "ARMED"; detail = "Press play in your DAW"; break;
             case Stage::listening: title = "LISTENING"; detail = "Waiting for the next word"; break;
             case Stage::loaded:    title = "LOADED"; detail = "Word found, chops in place"; break;
@@ -264,7 +276,7 @@ private:
         g.drawText (title, row.withTrimmedLeft (16.0f), juce::Justification::centredLeft);
         g.setColour (theme::ash);
         g.setFont (fonts->label (15.0f, 0.02f));
-        g.drawText (detail, row.withTrimmedLeft (126.0f), juce::Justification::centredLeft);
+        g.drawText (detail, row.withTrimmedLeft (140.0f), juce::Justification::centredLeft);
 
         if (dropped > 0)
         {
@@ -283,6 +295,7 @@ private:
     float power = 0.0f, clone = 1.0f, spanSeconds = 0.5f, idleTime = 10.0f;
     int activeChop = -1;
     Stage stage = Stage::off;
+    bool wordReady = false, audition = false;
 };
 
 //==============================================================================
@@ -404,7 +417,7 @@ public:
         }
         g.setColour (text);
         g.setFont (fonts->display (17.0f, 0.03f));
-        g.drawText (on ? "ON" : "OFF", r.withTop (42.0f).withHeight (24.0f), juce::Justification::centred);
+        g.drawText (on ? "LIVE ON" : "LIVE OFF", r.withTop (42.0f).withHeight (24.0f), juce::Justification::centred);
     }
 
     void mouseDown (const juce::MouseEvent&) override { proc.setPreChopFromEditor (! on); }

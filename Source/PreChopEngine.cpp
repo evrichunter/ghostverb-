@@ -91,8 +91,13 @@ void PreChopEngine::prepare (double sampleRate)
         for (auto& r : ring) r.assign (size, 0.0f);
         ringMask = (std::int64_t) size - 1;
         sr = sampleRate;
+
+        const juce::SpinLock::ScopedLockType sl (wordLock);
+        wordLength = (int) std::ceil (wordSeconds * sr);
+        for (auto& w : words) { w.left.assign ((size_t) wordLength, 0.0f); w.right.assign ((size_t) wordLength, 0.0f); }
     }
 
+    for (auto& w : words) w.onset.store (-1);
     writePos = 0;
     lastOnset = 0;
     analysis = (int) std::ceil (analysisSeconds * sr);
@@ -114,6 +119,7 @@ void PreChopEngine::reset() noexcept
     validFrom = writePos;
     lastOnset = writePos;
     seqStart = seqCount = 0;
+    numWaiting = 0;
     detector.reset();
 }
 
@@ -167,10 +173,11 @@ void PreChopEngine::processChunk (float* left, float* right, int n, const PreCho
             mid = std::abs (x) > std::abs (mid) ? x : mid;              // loudest channel: hard-panned vocals trigger too
         }
         feed.pushSample (level);
-        if (detector.process (mid, now) && active) trigger (s);
+        if (detector.process (mid, now)) trigger (s, active);
     }
     const std::int64_t blockStart = writePos;
     writePos += n;
+    if (numWaiting > 0) storeFinishedWords();
 
     chopGain.setTargetValue (enabled && audible ? (std::isfinite (s.mix) ? juce::jlimit (0.0f, 4.0f, s.mix) : 1.0f) : 0.0f);
     for (int i = 0; i < n; ++i) gains[(size_t) i] = chopGain.getNextValue();
@@ -237,23 +244,65 @@ std::int64_t PreChopEngine::findStart (std::int64_t from, float background) cons
     return start;
 }
 
-void PreChopEngine::trigger (const PreChopSettings& s) noexcept
+void PreChopEngine::trigger (const PreChopSettings& s, bool live) noexcept
 {
     const std::int64_t onset = findStart (detector.candidate(), detector.backgroundAtCandidate());
     const auto pattern = PreChopPattern::make (s, sr);
 
     // Words closer together than the PRE-ROLL: this one gets the chops that fit after the previous word came in,
     // so two sequences never play at the same time.
-    const int maxOffset = (int) juce::jmin<std::int64_t> (lookahead, onset - lastOnset);
+    const int maxOffset = (int) juce::jmin<std::int64_t> (live ? lookahead : 0, onset - lastOnset);
     detector.holdUntil (onset + detector.minGapSamples());
     lastOnset = onset;
 
-    if (seqCount < maxSequences)
+    if (numWaiting < numWords) waiting[(size_t) numWaiting++] = onset;
+
+    if (live && seqCount < maxSequences)
     {
         sequences[(size_t) ((seqStart + seqCount) % maxSequences)] = { onset, pattern, maxOffset };
         ++seqCount;
     }
     feed.pushTrigger ({ onset, pattern, maxOffset });
+}
+
+void PreChopEngine::storeFinishedWords() noexcept
+{
+    if (writePos < waiting[0] + wordLength) return;
+    const juce::SpinLock::ScopedTryLockType sl (wordLock);
+    if (! sl.isLocked()) return;                                                   // the editor is copying: next block
+
+    auto& w = words[(size_t) nextWord];                                            // one per block keeps the cost flat
+    for (int i = 0; i < wordLength; ++i)
+    {
+        w.left[(size_t) i] = ringAt (0, waiting[0] + i);
+        w.right[(size_t) i] = ringAt (1, waiting[0] + i);
+    }
+    w.onset.store (waiting[0], std::memory_order_release);
+    nextWord = (nextWord + 1) % numWords;
+    --numWaiting;
+    for (int i = 0; i < numWaiting; ++i) waiting[(size_t) i] = waiting[(size_t) i + 1];
+}
+
+bool PreChopEngine::hasWord (std::int64_t onset) const noexcept
+{
+    if (onset < 0) return false;
+    for (const auto& w : words) if (w.onset.load (std::memory_order_acquire) == onset) return true;
+    return false;
+}
+
+juce::AudioBuffer<float> PreChopEngine::copyWord (std::int64_t onset) const
+{
+    juce::AudioBuffer<float> out (2, juce::jmax (0, (int) std::ceil (wordSeconds * sr)));      // allocate before locking
+    const juce::SpinLock::ScopedLockType sl (wordLock);
+    if (onset >= 0 && out.getNumSamples() == wordLength)
+        for (const auto& w : words)
+            if (w.onset.load() == onset)
+            {
+                out.copyFrom (0, 0, w.left.data(), wordLength);
+                out.copyFrom (1, 0, w.right.data(), wordLength);
+                return out;
+            }
+    return {};
 }
 
 void PreChopEngine::addChops (float* const* out, int numCh, int n, std::int64_t outPos) noexcept

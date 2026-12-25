@@ -26,7 +26,8 @@ public:
           lowCut (p.apvts, ids::lowCut, "LOW CUT", theme::violet, "Removes low end from the swell so it leaves room for kick and bass"),
           width  (p.apvts, ids::width,  "WIDTH",   theme::violet, "0 % mono, 100 % natural, 200 % wide"),
           output (p.apvts, ids::output, "OUTPUT",  theme::violet, "Level of the swell"),
-          print (p.apvts, ids::pcPrint, "CHOPS IN WAV", theme::acid)
+          print (p.apvts, ids::pcPrint, "CHOPS IN WAV", theme::acid),
+          dragZone (theme::violet.brighter (0.25f), "DRAG SWELL TO YOUR TRACK", "NOTHING TO DRAG YET")
     {
         for (auto* b : { &captureBtn, &stopBtn, &listenBtn, &generateBtn, &previewBtn, &exportBtn }) addAndMakeVisible (*b);
         for (auto* c : std::initializer_list<juce::Component*> { &display, &lengthSel, &size, &tone, &lowCut, &width, &output, &print, &dragZone }) addAndMakeVisible (*c);
@@ -206,8 +207,8 @@ private:
 class PreChopPage : public juce::Component, public Animated
 {
 public:
-    explicit PreChopPage (GhostVerbAudioProcessor& p)
-        : proc (p), timeline (p), strip (p), power (p),
+    PreChopPage (GhostVerbAudioProcessor& p, Notify n)
+        : proc (p), notify (std::move (n)), timeline (p), strip (p), power (p),
           threshold   (p.apvts, ids::pcThreshold, "THRESHOLD",   theme::acid, "How loud a word must be to be detected"),
           sensitivity (p.apvts, ids::pcSens,      "SENSITIVITY", theme::acid, "Low: only new phrases after a pause. High: syllables inside a phrase too"),
           chopLength  (p.apvts, ids::pcLength,    "CHOP LENGTH", theme::acid, "How much of the start of the word is captured and repeated"),
@@ -216,9 +217,10 @@ public:
           rateMs      (p.apvts, ids::pcRateMs,    "RATE",        theme::acid, "Distance between chops, in milliseconds"),
           preRoll     (p.apvts, ids::pcPreRoll,   "PRE-ROLL",    theme::acid, "How early the chops start, in RATE steps. AUTO runs them straight into the word; more steps leave a gap"),
           mix         (p.apvts, ids::pcMix,       "MIX",         theme::acid, "Chop level. 100 % = as loud as the original vocal"),
-          sync (p.apvts, ids::pcSync, "SYNC", theme::acid)
+          sync (p.apvts, ids::pcSync, "SYNC", theme::acid),
+          dragZone (theme::acid, "DRAG CHOPS TO YOUR TRACK", "PLAY THE VOCAL TO CAPTURE A WORD")
     {
-        for (auto* c : std::initializer_list<juce::Component*> { &timeline, &strip, &power, &threshold, &sensitivity, &chopLength, &reps, &rate, &rateMs, &preRoll, &mix, &sync, &lookahead })
+        for (auto* c : std::initializer_list<juce::Component*> { &timeline, &strip, &power, &threshold, &sensitivity, &chopLength, &reps, &rate, &rateMs, &preRoll, &mix, &sync, &lookahead, &previewBtn, &exportBtn, &dragZone })
             addAndMakeVisible (*c);
 
         const auto msText = [] (double seconds) { return juce::String (juce::roundToInt (seconds * 1000.0)) + " ms"; };
@@ -235,7 +237,18 @@ public:
         for (auto* k : { &reps, &rate, &rateMs, &preRoll }) k->onEdited = [this] { proc.fitLookahead(); };
         sync.onEdited = [this] { proc.fitLookahead(); };
 
-        power.setTooltip ("Turn PRE-CHOP on or off. Off also returns the latency to the host");
+        power.setTooltip ("LIVE plays the chops on the track itself. Leave it off if you drag them as a WAV: no latency then");
+
+        previewBtn.onClick = [this]
+        {
+            if (proc.getPreviewKind() == GhostVerbAudioProcessor::PreviewKind::Chops) proc.stopPreview();
+            else if (! proc.previewChops()) notify ("Play the vocal first: no word has been captured yet", true);
+        };
+        previewBtn.setTooltip ("Hear the chops followed by the word");
+        exportBtn.onClick = [this] { exportWav(); };
+        dragZone.getFile = [this] (juce::String& err) { return proc.getChopsFileForDrag (err); };
+        dragZone.onProblem = [this] (const juce::String& m) { notify (m, true); };
+        dragZone.setTooltip ("The word on screen with the current pattern. Place the END of the clip on the attack of the word");
         sync.setTooltip ("On: RATE follows the project tempo. Off: free milliseconds");
         lookahead.setTooltip ("How far ahead the plugin can place chops. This is the latency your DAW compensates");
         lookahead.onClick = [this] { showLookaheadMenu(); };
@@ -244,45 +257,56 @@ public:
 
     void resized() override
     {
-        timeline.setBounds (20, 12, 960, 194);
-        strip.setBounds (20, 214, 960, 60);
+        timeline.setBounds (20, 10, 960, 176);
+        strip.setBounds (20, 192, 960, 46);
 
-        power.setBounds (20, 284, 132, 76);
-        lookahead.setBounds (20, 398, 132, 32);
+        power.setBounds (20, 246, 132, 76);
+        lookahead.setBounds (20, 350, 132, 30);
 
-        threshold.setBounds (170, 312, 108, 142);
-        sensitivity.setBounds (282, 312, 108, 142);
+        previewBtn.setBounds (20, 446, 132, 38);
+        exportBtn.setBounds (160, 446, 130, 38);
+        dragZone.setBounds (298, 446, 682, 38);
+
+        threshold.setBounds (170, 272, 108, 142);
+        sensitivity.setBounds (282, 272, 108, 142);
 
         Knob* pattern[] = { &chopLength, &reps, &rate, &preRoll };
-        for (int i = 0; i < 4; ++i) pattern[i]->setBounds (414 + i * 109, 312, 106, 142);
+        for (int i = 0; i < 4; ++i) pattern[i]->setBounds (414 + i * 109, 272, 106, 142);
         rateMs.setBounds (rate.getBounds());
-        sync.setBounds (414 + 2 * 109 + 10, 456, 90, 22);
+        sync.setBounds (414 + 2 * 109 + 10, 414, 90, 20);
 
-        mix.setBounds (868, 312, 104, 142);
+        mix.setBounds (868, 272, 104, 142);
     }
 
     void paint (juce::Graphics& g) override
     {
-        drawGroup (g, *fonts, { 160, 284, 240, 200 }, "DETECT", theme::acid);
-        drawGroup (g, *fonts, { 408, 284, 444, 200 }, "PATTERN", theme::acid);
-        drawGroup (g, *fonts, { 860, 284, 120, 200 }, "LEVEL", theme::acid);
+        drawGroup (g, *fonts, { 160, 246, 240, 192 }, "DETECT", theme::acid);
+        drawGroup (g, *fonts, { 408, 246, 444, 192 }, "PATTERN", theme::acid);
+        drawGroup (g, *fonts, { 860, 246, 120, 192 }, "LEVEL", theme::acid);
         g.setColour (theme::ash);
         g.setFont (fonts->label (15.0f, 0.08f));
-        g.drawText ("LOOKAHEAD", 20, 376, 132, 18, juce::Justification::centred);
+        g.drawText ("LOOKAHEAD", 20, 329, 132, 18, juce::Justification::centred);
         g.setFont (fonts->label (14.0f, 0.02f));
-        g.drawFittedText (latencyText, 20, 436, 132, 44, juce::Justification::centredTop, 2, 1.0f);
+        g.drawFittedText (latencyText, 20, 386, 132, 44, juce::Justification::centredTop, 2, 1.0f);
     }
 
     void tick (float dt) override
     {
-        for (Animated* a : std::initializer_list<Animated*> { &timeline, &strip, &power, &threshold, &sensitivity, &chopLength, &reps, &rate, &rateMs, &preRoll, &mix, &sync }) a->tick (dt);
+        for (Animated* a : std::initializer_list<Animated*> { &timeline, &strip, &power, &threshold, &sensitivity, &chopLength, &reps, &rate, &rateMs, &preRoll, &mix, &sync, &dragZone }) a->tick (dt);
         updateRate();
+
+        const bool ready = proc.hasChops(), playing = proc.getPreviewKind() == GhostVerbAudioProcessor::PreviewKind::Chops;
+        previewBtn.setEnabled (ready);
+        previewBtn.setToggleState (playing, juce::dontSendNotification);
+        previewBtn.setButtonText (playing ? "STOP" : "PREVIEW");
+        exportBtn.setEnabled (ready);
+        dragZone.setReady (ready);
 
         lookahead.setButtonText (proc.apvts.getParameter (ids::pcLookahead)->getCurrentValueAsText());
         const int latency = proc.getLatencySamples();
         const auto text = latency > 0 ? juce::String (juce::roundToInt (1000.0 * latency / proc.getRate())) + " ms latency,\ncompensated by the DAW"
-                                      : juce::String ("No latency while off");
-        if (text != latencyText) { latencyText = text; repaint (20, 436, 132, 44); }
+                                      : juce::String ("No latency\nwhile LIVE is off");
+        if (text != latencyText) { latencyText = text; repaint (20, 386, 132, 44); }
     }
     void settle() { timeline.settle(); }
 
@@ -292,6 +316,23 @@ private:
         const bool synced = proc.apvts.getRawParameterValue (ids::pcSync)->load() > 0.5f;
         rate.setVisible (synced);
         rateMs.setVisible (! synced);
+    }
+
+    void exportWav()
+    {
+        auto audio = std::make_shared<juce::AudioBuffer<float>> (proc.renderChops (false));      // what is on screen now, not when the dialog closes
+        if (audio->getNumSamples() <= 0) return;
+        chooser = std::make_unique<juce::FileChooser> ("Export chops (24-bit stereo)", juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("PreChop.wav"), "*.wav");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [safe = SafePointer<PreChopPage> (this), audio, rate = proc.getRate()] (const juce::FileChooser& fc)
+                              {
+                                  auto f = fc.getResult();
+                                  if (f == juce::File() || safe == nullptr) return;
+                                  f = f.withFileExtension ("wav");
+                                  juce::String err;
+                                  const bool ok = AudioRenderer::writeWav24 (*audio, rate, f, err);
+                                  safe->notify (ok ? "Exported " + f.getFileName() : err, ! ok);
+                              });
     }
 
     void showLookaheadMenu()
@@ -314,12 +355,15 @@ private:
 
     juce::SharedResourcePointer<theme::Fonts> fonts;
     GhostVerbAudioProcessor& proc;
+    Notify notify;
     ChopTimeline timeline;
     DetectorStrip strip;
     PowerButton power;
     Knob threshold, sensitivity, chopLength, reps, rate, rateMs, preRoll, mix;
     Lever sync;
-    juce::TextButton lookahead;
+    DragZone dragZone;
+    juce::TextButton lookahead, previewBtn { "PREVIEW" }, exportBtn { "EXPORT WAV" };
+    std::unique_ptr<juce::FileChooser> chooser;
     juce::String latencyText;
 };
 
@@ -362,7 +406,7 @@ public:
             g.fillRect (i == 1 ? dot.expanded (2.5f * activity) : dot);
             g.setColour (lit ? accent.brighter (0.2f) : theme::ash);
             g.setFont (fonts->label (15.0f, 0.06f));
-            g.drawText (i == 0 ? state : (on ? "ON" : "OFF"), r.withTrimmedRight (38.0f), juce::Justification::centredRight);
+            g.drawText (i == 0 ? state : (on ? "LIVE" : "OFF"), r.withTrimmedRight (38.0f), juce::Justification::centredRight);
         }
         g.setColour (theme::violet.interpolatedWith (theme::acid, position));
         g.fillRect (position * w, h - 3.0f, w, 3.0f);
@@ -387,7 +431,7 @@ public:
     explicit Content (GhostVerbAudioProcessor& p)
         : proc (p),
           reverse (p, [this] (const juce::String& m, bool e) { flash (m, e); }),
-          chop (p),
+          chop (p, [this] (const juce::String& m, bool e) { flash (m, e); }),
           compare (p.apvts, ids::bypass, { "PROCESSED", "ORIGINAL" }, theme::bone)
     {
         setLookAndFeel (&laf);

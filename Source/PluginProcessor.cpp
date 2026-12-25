@@ -306,6 +306,55 @@ juce::File GhostVerbAudioProcessor::getFileForDrag (juce::String& error)
     return target;
 }
 
+juce::AudioBuffer<float> GhostVerbAudioProcessor::renderChops (bool withWord) const
+{
+    const auto word = preChop.copyWord (selectedWord);
+    if (word.getNumSamples() <= 0) return {};
+
+    const auto settings = getPreChopSettings();
+    juce::AudioBuffer<float> chops (2, PreChopPattern::make (settings, getRate()).preRoll);
+    chops.clear();
+    addChopsBeforeEnd (chops, word, settings, getRate());
+    if (! withWord) { ReverseReverbEngine::limitPeak (chops); return chops; }
+
+    const int n = word.getNumSamples(), fade = n / 5;
+    juce::AudioBuffer<float> all (2, chops.getNumSamples() + n);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        all.copyFrom (ch, 0, chops, ch, 0, chops.getNumSamples());
+        all.copyFrom (ch, chops.getNumSamples(), word, ch, 0, n);
+        all.applyGainRamp (ch, all.getNumSamples() - fade, fade, 1.0f, 0.0f);
+    }
+    ReverseReverbEngine::limitPeak (all);
+    return all;
+}
+
+juce::File GhostVerbAudioProcessor::getChopsFileForDrag (juce::String& error)
+{
+    const auto s = getPreChopSettings();
+    const std::vector<double> key { (double) selectedWord, s.chopSeconds, (double) s.repetitions, s.stepSeconds, s.preRollSteps, (double) s.mix, getRate() };
+    if (key == draggedChopsKey && draggedChopsFile.existsAsFile()) return draggedChopsFile;
+
+    const auto audio = renderChops (false);
+    if (audio.getNumSamples() <= 0) { error = "Play the vocal first: no word has been captured yet"; return {}; }
+
+    const auto target = rendersFolder.getNonexistentChildFile ("PreChop_" + juce::String (s.repetitions) + "x_" + juce::String (juce::roundToInt (getHostInfo().bpm)) + "bpm_"
+                                                               + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"), ".wav", false);
+    if (! AudioRenderer::writeWav24 (audio, getRate(), target, error)) return {};
+    draggedChopsKey = key;
+    draggedChopsFile = target;
+    return target;
+}
+
+bool GhostVerbAudioProcessor::previewChops()
+{
+    auto audio = renderChops (true);
+    if (audio.getNumSamples() <= 0) return false;
+    previewKind.store ((int) PreviewKind::Chops);
+    preview.play (std::make_shared<juce::AudioBuffer<float>> (std::move (audio)));
+    return true;
+}
+
 bool GhostVerbAudioProcessor::previewSelection()
 {
     const int n = capture.getNumCaptured();

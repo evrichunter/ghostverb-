@@ -15,7 +15,7 @@ class GhostVerbAudioProcessor : public juce::AudioProcessor,
                                 private juce::Timer
 {
 public:
-    enum class PreviewKind { None = 0, Selection = 1, Result = 2 };
+    enum class PreviewKind { None = 0, Selection = 1, Result = 2, Chops = 3 };
 
     struct HostInfo { double bpm; int numerator; int denominator; bool tempoFromHost; };
 
@@ -89,6 +89,15 @@ public:
     /** Applies the wanted latency and tells the host. Message thread / setup only. */
     void updateLatency();
 
+    /** The word shown in the timeline: what the chop WAV is made of. Set by the editor. */
+    void selectWord (std::int64_t onset) noexcept        { selectedWord = onset; }
+    bool hasChops() const noexcept                       { return preChop.hasWord (selectedWord); }
+    /** The current pattern as audio: exactly PRE-ROLL long, so its END goes on the attack. No lookahead limit here.
+        `withWord` appends the start of the word itself (audition only). Empty if there is no word. */
+    juce::AudioBuffer<float> renderChops (bool withWord) const;
+    juce::File getChopsFileForDrag (juce::String& error);
+    bool previewChops();
+
     bool loadPreset (const PresetManager::Entry&);
     void stepPreset (int delta);
 
@@ -114,6 +123,9 @@ private:
     std::atomic<bool> lookaheadArmed { false };
     std::weak_ptr<const AudioRenderer::Output> draggedOutput;
     juce::File draggedFile;
+    std::int64_t selectedWord = -1;                      // message thread
+    std::vector<double> draggedChopsKey;
+    juce::File draggedChopsFile;
 
     PreviewPlayer preview;
     std::atomic<double> hostBpm { kFallbackBpm };

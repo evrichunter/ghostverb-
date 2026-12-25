@@ -5,8 +5,8 @@ Two modules that announce a word before it lands:
 
 - **REVERSE** captures a word, runs it through a *real* reverse reverb and gives you a wet-only WAV that builds up and
   ends exactly on the attack.
-- **PRE-CHOP** works live on the track: it finds where each word starts and plays its first instants several times
-  *before* the word. `P-P-P-P -> WORD`. The original vocal does not move.
+- **PRE-CHOP** finds where a word starts and repeats its first instants *before* the word: `P-P-P-P -> WORD`.
+  Drag the chops out as a WAV, or let it play them live on the track. The original vocal does not move.
 
 ## Install in FL Studio (Windows x64)
 1. Download the artifact **GHOST-VERB-2.0.0-Windows-x64-VST3** from the *Actions* tab (latest green run) and unzip it.
@@ -17,7 +17,12 @@ Two modules that announce a word before it lands:
 Projects made with version 1 open as they were: same plugin identity, same parameters, zero latency until PRE-CHOP is used.
 
 ## PRE-CHOP
-Put the plugin on the vocal insert, open the **PRE-CHOP** tab and switch it on.
+**Drag & drop (no latency):** play the vocal once through the insert. The last word heard appears in the timeline; dial in
+the pattern, press **PREVIEW**, then drag **DRAG CHOPS TO YOUR TRACK** into the playlist and place the **end** of the clip on
+the attack of the word. The file is exactly PRE-ROLL long. **EXPORT WAV** saves it anywhere.
+
+**Live:** switch on **LIVE** and every detected word gets its chops on the track itself. Use one or the other: with LIVE on
+and the WAV in the playlist you would hear the chops twice.
 
 | Control | What it does |
 |---|---|

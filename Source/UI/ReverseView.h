@@ -40,7 +40,7 @@ public:
         bool dirty = false;
 
         if (state != lastState) { lastState = state; dirty = true; }
-        if (state == State::Capturing || (state == State::Idle && bins != lastBins) || preview != GhostVerbAudioProcessor::PreviewKind::None || preview != lastPreview)
+        if (state == State::Capturing || (state == State::Idle && bins != lastBins) || preview == GhostVerbAudioProcessor::PreviewKind::Selection || preview == GhostVerbAudioProcessor::PreviewKind::Result || preview != lastPreview)
             dirty = true;
         lastBins = bins; lastPreview = preview;
 
@@ -330,6 +330,9 @@ public:
     std::function<juce::File (juce::String&)> getFile;
     std::function<void (const juce::String&)> onProblem;
 
+    DragZone (juce::Colour colour, juce::String readyText, juce::String emptyText)
+        : accent (colour), textReady (std::move (readyText)), textEmpty (std::move (emptyText)) {}
+
     void setReady (bool r) { if (r != ready) { ready = r; repaint(); } }
 
     void tick (float dt) override
@@ -343,8 +346,8 @@ public:
     {
         const auto r = getLocalBounds().toFloat().reduced (1.0f);
         const auto shape = theme::cutRect (r, 7.0f);
-        const auto c = theme::seam.brighter (0.3f).interpolatedWith (theme::violet.brighter (0.25f), shown);
-        g.setColour (theme::violet.withAlpha (0.10f * shown + 0.16f * hover));
+        const auto c = theme::seam.brighter (0.3f).interpolatedWith (accent, shown);
+        g.setColour (accent.withAlpha (0.10f * shown + 0.16f * hover));
         g.fillPath (shape);
 
         juce::Path dashed;
@@ -356,7 +359,7 @@ public:
 
         g.setColour (theme::ash.withAlpha (0.6f).interpolatedWith (theme::bone, shown));
         g.setFont (fonts->value (16.0f, 0.06f));
-        g.drawText (ready ? "DRAG WAV TO YOUR TRACK" : "NOTHING TO DRAG YET", getLocalBounds().withTrimmedLeft (18), juce::Justification::centred);
+        g.drawText (ready ? textReady : textEmpty, getLocalBounds().withTrimmedLeft (18), juce::Justification::centred);
 
         // three chevrons that run while hovering
         for (int i = 0; i < 3; ++i)
@@ -385,6 +388,8 @@ public:
 
 private:
     juce::SharedResourcePointer<theme::Fonts> fonts;
+    juce::Colour accent;
+    juce::String textReady, textEmpty;
     bool ready = false, dragging = false;
     float shown = 0.0f, hover = 0.0f, phase = 0.0f;
 };

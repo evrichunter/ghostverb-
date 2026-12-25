@@ -71,6 +71,12 @@ public:
 
     LiveFeed feed;
 
+    /** Copy of the first `wordSeconds` of a detected word (its onset identifies it), or an empty buffer if it is still being
+        recorded or no longer kept. Words are kept whether or not the live module is on. Message thread. */
+    juce::AudioBuffer<float> copyWord (std::int64_t onset) const;
+    bool hasWord (std::int64_t onset) const noexcept;
+    static constexpr double wordSeconds = 0.5;                         // = longest CHOP LENGTH
+
 private:
     static constexpr int chunkSize = 256;
     static constexpr int maxSequences = 128;                           // > lookahead / shortest possible gap
@@ -78,7 +84,8 @@ private:
     struct Sequence { std::int64_t onset = 0; PreChopPattern pattern; int maxOffset = 0; };
 
     void processChunk (float* left, float* right, int n, const PreChopSettings&, bool enabled, bool audible) noexcept;
-    void trigger (const PreChopSettings&) noexcept;
+    void trigger (const PreChopSettings&, bool live) noexcept;
+    void storeFinishedWords() noexcept;
     std::int64_t findStart (std::int64_t from, float background) const noexcept;
     void addChops (float* const* out, int numCh, int n, std::int64_t outPos) noexcept;
     float ringAt (int ch, std::int64_t pos) const noexcept
@@ -99,6 +106,14 @@ private:
     OnsetDetector detector;
     std::array<Sequence, maxSequences> sequences;
     int seqStart = 0, seqCount = 0;
+
+    // Recent words for drag & drop. The audio thread only try-locks (and simply retries on the next block).
+    static constexpr int numWords = 16;
+    struct Word { std::vector<float> left, right; std::atomic<std::int64_t> onset { -1 }; };
+    std::array<Word, numWords> words;
+    std::array<std::int64_t, numWords> waiting {};                     // onsets whose audio is still coming in
+    int numWaiting = 0, nextWord = 0, wordLength = 0;
+    juce::SpinLock wordLock;
 
     juce::SmoothedValue<float> chopGain;
     std::array<float, chunkSize> gains {};

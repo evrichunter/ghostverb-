@@ -486,6 +486,55 @@ struct PreChopProcessorTests : public juce::UnitTest
             dir.deleteRecursively();
         }
 
+        beginTest ("Chops as WAV: works with the live module off, exact placement, survives the plugin, any pre-roll");
+        {
+            const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ghostverb_chops_test");
+            dir.deleteRecursively();
+            juce::File file;
+            {
+                GhostVerbAudioProcessor p;
+                p.rendersFolder = dir;
+                p.prepareToPlay (sr, blk);
+                juce::String err;
+                expect (! p.getChopsFileForDrag (err).existsAsFile() && err.isNotEmpty() && ! p.previewChops(), "no word yet: must say so");
+
+                juce::AudioBuffer<float> b (2, blk);
+                juce::MidiBuffer midi;
+                int allocs = 0;
+                for (int pos = 0; pos + blk <= vocal.getNumSamples(); pos += blk)
+                {
+                    for (int c = 0; c < 2; ++c) b.copyFrom (c, 0, vocal, c, pos, blk);
+                    startAllocationTracking(); p.processBlock (b, midi); allocs += stopAllocationTracking();
+                }
+                expectEquals (allocs, 0);
+                expectEquals (p.getLatencySamples(), 0);
+                expectEquals ((int) p.preChop.feed.getTriggersWritten(), 1);
+                const auto onset = p.preChop.feed.getTrigger (0).onset;
+                p.selectWord (onset);
+                expect (p.hasChops(), "word not stored");
+
+                set (p, ids::pcRate, 0.0f); set (p, ids::pcReps, 12.0f);               // 12 x 1/4 at 120 BPM = 6 s: more than any lookahead
+                const auto audio = p.renderChops (false);
+                expectEquals (audio.getNumSamples(), (int) (6.0 * sr));
+                float worst = 0.0f;
+                for (int k = 0; k < 12; ++k) for (int i = 0; i < 4800; ++i)
+                    for (int c = 0; c < 2; ++c) worst = juce::jmax (worst, std::abs (audio.getSample (c, k * 24000 + i) - vocal.getSample (c, (int) onset + i) * PreChopPattern::window (i, 4800, sr)));
+                expect (worst < 1.0e-6f, "chops differ from the word");
+
+                file = p.getChopsFileForDrag (err);
+                expect (file.existsAsFile() && file.getParentDirectory() == dir, err);
+                expect (p.getChopsFileForDrag (err) == file, "same chops: same file");
+                set (p, ids::pcReps, 3.0f);
+                expect (p.getChopsFileForDrag (err) != file, "new pattern: new file");
+
+                expect (p.previewChops() && p.getPreviewKind() == GhostVerbAudioProcessor::PreviewKind::Chops, "preview");
+                b.clear(); p.processBlock (b, midi);
+                expect (b.getMagnitude (0, blk) > 0.01f, "preview is silent");
+            }
+            expect (file.existsAsFile(), "the dragged WAV must outlive the plugin");
+            dir.deleteRecursively();
+        }
+
         beginTest ("LOW CUT: removes lows from the swell, OFF leaves the render untouched");
         {
             const auto sel = testvoice::render (sr, 0.5, { { 0.0, 0.5, 0.6f, 0.01, 0.005, 60.0 } });
@@ -560,6 +609,12 @@ struct PreChopEditorTests : public juce::UnitTest
         reps->setValueNotifyingHost (reps->convertTo0to1 (12.0f));                  // as automation would: the lookahead is not raised
         ed.advance (1.0f);
         save (ed, "chop_too_long.png");
+
+        p.setPreChopFromEditor (false);
+        reps->setValueNotifyingHost (reps->convertTo0to1 (6.0f));
+        ed.advance (2.0f); ed.advance (2.0f);
+        expect (p.hasChops(), "the word on screen must be draggable");
+        save (ed, "chop_drag.png");
 
         ed.showPage (0);
         ed.advance (0.2f);
