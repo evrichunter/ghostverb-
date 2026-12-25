@@ -1,8 +1,10 @@
 #pragma once
 
+#include "PreChopPattern.h"
 #include "ReverseReverbEngine.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
+#include <array>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -16,6 +18,9 @@ class AudioRenderer : private juce::Thread
 public:
     enum class Status { Idle = 0, Rendering = 1, Ready = 2, Failed = 3 };
 
+    /** Everything that shapes a render. Comparing keys tells whether a result still matches the controls. */
+    using Key = std::array<double, 16>;
+
     struct Job
     {
         juce::AudioBuffer<float> selection;
@@ -25,6 +30,10 @@ public:
         juce::File outputFile;                 // temp WAV for drag & drop (may be empty -> no file)
         double bpm = 120.0;
         int numerator = 4, denominator = 4;
+        std::optional<PreChopSettings> chops;  // also print the pre-chops into the WAV
+        int attackSample = 0;                  // where the selection starts inside the capture
+        int captureSerial = -1;
+        Key key {};
     };
 
     struct Output
@@ -35,6 +44,8 @@ public:
         juce::String fileError;
         double bpm = 120.0;
         int numerator = 4, denominator = 4;
+        int attackSample = 0, captureSerial = -1;
+        Key key {};
     };
 
     AudioRenderer();

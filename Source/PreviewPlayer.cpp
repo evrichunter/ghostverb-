@@ -17,6 +17,7 @@ void PreviewPlayer::play (std::shared_ptr<const juce::AudioBuffer<float>> audio)
         raw = held.get();
         pos = 0;
         gain = 0.0f;
+        restarted = true;
         stopRequested.store (false);
         totalAtomic.store (raw != nullptr ? raw->getNumSamples() : 0);
         posAtomic.store (0);
@@ -40,7 +41,7 @@ void PreviewPlayer::mixInto (juce::AudioBuffer<float>& out) noexcept
     if (! playing.load (std::memory_order_acquire)) return;
 
     juce::SpinLock::ScopedTryLockType sl (lock);
-    if (! sl.isLocked() || raw == nullptr) return;
+    if (! sl.isLocked() || raw == nullptr || out.getNumChannels() <= 0) return;
 
     const int total = raw->getNumSamples();
     const int n = out.getNumSamples();
@@ -48,6 +49,10 @@ void PreviewPlayer::mixInto (juce::AudioBuffer<float>& out) noexcept
     const float* srcL = raw->getReadPointer (0);
     const float* srcR = raw->getReadPointer (raw->getNumChannels() > 1 ? 1 : 0);
     const int fadeLen = (int) std::round (1.0f / fadeStep);
+
+    if (restarted) { residualL = lastL; residualR = lastR; restarted = false; }
+    float* outL = out.getWritePointer (0);
+    float* outR = numOut >= 2 ? out.getWritePointer (1) : nullptr;
 
     for (int i = 0; i < n; ++i)
     {
@@ -61,17 +66,18 @@ void PreviewPlayer::mixInto (juce::AudioBuffer<float>& out) noexcept
         const float tailFade = remaining < fadeLen ? (float) remaining / (float) fadeLen : 1.0f;
         const float g = gain * tailFade;
 
-        if (numOut >= 2)
-        {
-            out.getWritePointer (0)[i] += srcL[pos] * g;
-            out.getWritePointer (1)[i] += srcR[pos] * g;
-        }
-        else if (numOut == 1)
-            out.getWritePointer (0)[i] += 0.5f * (srcL[pos] + srcR[pos]) * g;
+        lastL = srcL[pos] * g + residualL;
+        lastR = srcR[pos] * g + residualR;
+        residualL *= 1.0f - 2.0f * fadeStep;
+        residualR *= 1.0f - 2.0f * fadeStep;
+
+        if (outR != nullptr) { outL[i] += lastL; outR[i] += lastR; }
+        else                 outL[i] += 0.5f * (lastL + lastR);
 
         ++pos;
     }
 
+    if (! playing.load (std::memory_order_relaxed)) lastL = lastR = residualL = residualR = 0.0f;
     posAtomic.store (pos);
 }
 } // namespace gv

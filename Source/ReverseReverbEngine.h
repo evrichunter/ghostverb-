@@ -69,6 +69,7 @@ public:
         float tone = 0.5f;      // 0..1  (dark..bright damping)
         float width = 1.0f;     // 0..2  (0 = mono, 1 = natural, 2 = wide)
         float outputDb = 0.0f;  // final volume
+        float lowCutHz = 0.0f;  // 12 dB/oct high-pass on the wet signal; <= 20 Hz = off (bit-identical to version 1)
     };
 
     struct FullRender
@@ -94,5 +95,8 @@ public:
         2 ms de-click fades and a safety scale that guarantees no sample exceeds 0.98. */
     static juce::AudioBuffer<float> extractSwell (const FullRender&, int lengthSamples,
                                                   double sampleRate, float outputDb);
+
+    /** Scales the audio down (never up) so that no sample exceeds 0.98. */
+    static void limitPeak (juce::AudioBuffer<float>&);
 };
 } // namespace gv

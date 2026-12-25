@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(GhostVerb VERSION 1.0.0 LANGUAGES C CXX)
+project(GhostVerb VERSION 2.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,16 +29,21 @@ option(GHOSTVERB_BUILD_TESTS "Build the GhostVerbTests console app" ON)
 option(GHOSTVERB_SANITIZE_THREAD "Build the capture stress test with ThreadSanitizer (Linux/macOS, Clang or GCC)" OFF)
 
 # ---------------------------------------------------------------------------
-# Embedded fonts (Inter, SIL OFL 1.1 - see THIRD_PARTY_NOTICES.md)
+# Embedded fonts (Inter, Barlow Condensed, Goldman - SIL OFL 1.1 - see THIRD_PARTY_NOTICES.md)
 # ---------------------------------------------------------------------------
 juce_add_binary_data(GhostVerbAssets SOURCES
     Assets/Fonts/Inter-Regular.ttf
-    Assets/Fonts/Inter-SemiBold.ttf)
+    Assets/Fonts/Inter-SemiBold.ttf
+    Assets/Fonts/BarlowCondensed-SemiBold.ttf
+    Assets/Fonts/BarlowCondensed-Bold.ttf
+    Assets/Fonts/Goldman-Bold.ttf)
 set_target_properties(GhostVerbAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(GV_SOURCES
     Source/AudioCaptureEngine.cpp
     Source/AudioRenderer.cpp
+    Source/PreChopEngine.cpp
+    Source/Presets.cpp
     Source/PreviewPlayer.cpp
     Source/ReverseReverbEngine.cpp
     Source/PluginProcessor.cpp
@@ -67,7 +72,7 @@ juce_add_plugin(GhostVerb
     COMPANY_NAME                "Evric Hunter"
     PLUGIN_MANUFACTURER_CODE    Evhu
     PLUGIN_CODE                 GHVB
-    PRODUCT_NAME                "GHOST VERB"
+    PRODUCT_NAME                "SPOILER"            # display / file name only. Sessions are found through the two codes above: never change those
     VERSION                     ${PROJECT_VERSION}
     FORMATS                     VST3
     IS_SYNTH                    FALSE
@@ -84,17 +89,19 @@ target_compile_definitions(GhostVerb PUBLIC ${GV_COMPILE_DEFS})
 target_link_libraries(GhostVerb PRIVATE ${GV_LINK_LIBS})
 
 # ---------------------------------------------------------------------------
-# Tests (algorithm, capture, renderer, processor, WAV export)
+# Tests (reverb, pre-chop, capture, renderer, processor, sessions, presets, editor)
 # ---------------------------------------------------------------------------
 if(GHOSTVERB_BUILD_TESTS)
     juce_add_console_app(GhostVerbTests PRODUCT_NAME "GhostVerbTests")
-    target_sources(GhostVerbTests PRIVATE ${GV_SOURCES} Tests/Tests.cpp)
+    target_sources(GhostVerbTests PRIVATE ${GV_SOURCES} Tests/Tests.cpp Tests/PreChopTests.cpp)
     target_include_directories(GhostVerbTests PRIVATE Source)
     target_compile_definitions(GhostVerbTests PUBLIC ${GV_COMPILE_DEFS})
     target_link_libraries(GhostVerbTests PRIVATE GhostVerbAssets juce::juce_audio_utils juce::juce_audio_formats
                                                  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     enable_testing()
-    add_test(NAME GhostVerbTests COMMAND GhostVerbTests)
+    foreach(category Reverb Capture Renderer Processor PreChop PreChopPlugin Editor)       # independent: ctest -j runs them together
+        add_test(NAME ${category} COMMAND GhostVerbTests ${category})
+    endforeach()
     if(GHOSTVERB_SANITIZE_THREAD)
         target_compile_options(GhostVerbTests PRIVATE -fsanitize=thread -O1 -g)
         target_link_options(GhostVerbTests PRIVATE -fsanitize=thread)

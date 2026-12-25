@@ -169,6 +169,17 @@ bool ReverseReverbEngine::renderFull (const juce::AudioBuffer<float>& selection,
             w1[i] = m - sd;
         }
 
+    if (s.lowCutHz > 20.5f)
+    {
+        const auto coeffs = juce::IIRCoefficients::makeHighPass (sr, juce::jmin ((double) s.lowCutHz, sr * 0.45));
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            juce::IIRFilter hp;
+            hp.setCoefficients (coeffs);
+            hp.processSamples (wet.getWritePointer (ch), total);
+        }
+    }
+
     // 5. reverse ALL the processed audio
     wet.reverse (0, total);
     result.audio = std::move (wet);
@@ -206,8 +217,13 @@ juce::AudioBuffer<float> ReverseReverbEngine::extractSwell (const FullRender& fu
     }
 
     // never clip
-    const float peak = juce::jmax (out.getMagnitude (0, 0, L), out.getMagnitude (1, 0, L));
-    if (peak > 0.98f) out.applyGain (0.98f / peak);
+    limitPeak (out);
     return out;
+}
+
+void ReverseReverbEngine::limitPeak (juce::AudioBuffer<float>& b)
+{
+    const float peak = b.getMagnitude (0, b.getNumSamples());
+    if (peak > 0.98f) b.applyGain (0.98f / peak);
 }
 } // namespace gv
