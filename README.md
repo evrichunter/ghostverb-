@@ -1,4 +1,4 @@
-# GHOST VERB
+# SPOILER
 **Reverse reverb + pre-chop for vocals - designed by Evric Hunter - VST3**
 
 Two modules that announce a word before it lands:
@@ -9,10 +9,13 @@ Two modules that announce a word before it lands:
   Drag the chops out as a WAV, or let it play them live on the track. The original vocal does not move.
 
 ## Install in FL Studio (Windows x64)
-1. Download the artifact **GHOST-VERB-2.0.0-Windows-x64-VST3** from the *Actions* tab (latest green run) and unzip it.
-2. Copy the folder **`GHOST VERB.vst3`** to `C:\Program Files\Common Files\VST3` (admin rights required).
+1. Download the artifact **SPOILER-2.1.0-Windows-x64-VST3** from the *Actions* tab (latest green run) and unzip it.
+2. Copy the folder **`SPOILER.vst3`** to `C:\Program Files\Common Files\VST3` (admin rights required).
 3. FL Studio -> *Options -> Manage plugins -> Find installed plugins*.
-4. Add **GHOST VERB** to a mixer insert slot (it appears under *Fx*).
+4. Add **SPOILER** to a mixer insert slot (it appears under *Fx*).
+
+**Updating from GHOST VERB** (the previous name): delete the old `GHOST VERB.vst3` folder first, then rescan. Both files carry the
+same plugin identity, so they must not be installed together.
 
 Projects made with version 1 open as they were: same plugin identity, same parameters, zero latency until PRE-CHOP is used.
 
@@ -56,14 +59,14 @@ comes next. What this means in practice:
 
 **CHOPS IN WAV** also writes the PRE-CHOP repetitions into the file, right before the attack. No latency involved.
 
-Dragged files are stored in `Documents/GHOST VERB` and are never deleted by the plugin, because the playlist clip points
+Dragged files are stored in `Documents/SPOILER` and are never deleted by the plugin, because the playlist clip points
 at them. (Version 1 dragged a temporary file that disappeared with the plugin.)
 Capture and generated audio are not saved in the project; the control values are.
 
 ## Everything else
 - **PROCESSED / ORIGINAL**: compares with the untouched vocal, always in time. The host bypass does the same.
 - Every value can be typed: click the number. Double-click a knob to reset it.
-- Presets: 17 included, your own go to `%APPDATA%\GhostVerb\Presets`.
+- Presets: 17 included, your own go to `%APPDATA%\Spoiler\Presets`.
 - Drag the corner to resize; the size is saved with the project.
 
 ## Build
@@ -74,7 +77,7 @@ cmake --build build --config Release --target GhostVerb_VST3
 cmake --build build --config Release --target GhostVerbTests GhostVerbCaptureStress
 ctest --test-dir build -C Release --output-on-failure --parallel 4
 ```
-The VST3 is created in `build\GhostVerb_artefacts\Release\VST3\GHOST VERB.vst3`.
+The VST3 is created in `build\GhostVerb_artefacts\Release\VST3\SPOILER.vst3`.
 GitHub Actions (`.github/workflows/build.yml`) does this on every push to `main` and uploads the VST3 as an artifact.
 `GHOSTVERB_SNAPSHOT_DIR=<dir>` makes the editor tests save screenshots.
 

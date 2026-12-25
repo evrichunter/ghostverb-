@@ -57,7 +57,7 @@ public:
 
         dragZone.getFile = [this] (juce::String& err) { return proc.getFileForDrag (err); };
         dragZone.onProblem = [this] (const juce::String& m) { notify (m, true); };
-        dragZone.setTooltip ("Place the END of the clip on the attack of the word. The file is kept in Documents/GHOST VERB");
+        dragZone.setTooltip ("Place the END of the clip on the attack of the word. The file is kept in Documents/SPOILER");
     }
 
     void resized() override
@@ -171,7 +171,7 @@ private:
     {
         auto out = proc.renderer.getOutput();
         if (out == nullptr) return;
-        const auto name = out->file != juce::File() ? out->file.getFileName() : juce::String ("GhostVerb.wav");
+        const auto name = out->file != juce::File() ? out->file.getFileName() : juce::String ("Spoiler.wav");
         chooser = std::make_unique<juce::FileChooser> ("Export WAV (24-bit stereo)",
                                                        juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile (name), "*.wav");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -322,7 +322,7 @@ private:
     {
         auto audio = std::make_shared<juce::AudioBuffer<float>> (proc.renderChops (false));      // what is on screen now, not when the dialog closes
         if (audio->getNumSamples() <= 0) return;
-        chooser = std::make_unique<juce::FileChooser> ("Export chops (24-bit stereo)", juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("PreChop.wav"), "*.wav");
+        chooser = std::make_unique<juce::FileChooser> ("Export chops (24-bit stereo)", juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile ("Spoiler_chops.wav"), "*.wav");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                               [safe = SafePointer<PreChopPage> (this), audio, rate = proc.getRate()] (const juce::FileChooser& fc)
                               {
@@ -475,20 +475,21 @@ public:
     void paint (juce::Graphics& g) override
     {
         g.fillAll (theme::ink);
-        const auto accent = theme::violet.interpolatedWith (theme::acid, pagePos);
-
         g.setColour (theme::bone);
         g.setFont (fonts->display (27.0f, 0.0f));
-        g.drawText ("GHOST VERB", 20, 12, 280, 40, juce::Justification::centredLeft);
+        g.drawText ("SPOILER", 20, 12, 280, 40, juce::Justification::centredLeft);
         // the mark: a swell that ends in a cut
         juce::Path swell;
-        swell.startNewSubPath (204.0f, 42.0f);
-        swell.quadraticTo (238.0f, 41.0f, 250.0f, 20.0f);
-        swell.lineTo (250.0f, 42.0f);
+        swell.startNewSubPath (158.0f, 42.0f);
+        swell.quadraticTo (192.0f, 41.0f, 204.0f, 20.0f);
+        swell.lineTo (204.0f, 42.0f);
         swell.closeSubPath();
-        g.setColour (accent);
+        g.setColour (theme::violet);                            // the two modules side by side; the open one is at full strength
+        g.setOpacity (1.0f - 0.45f * pagePos);
         g.fillPath (swell);
-        for (int i = 0; i < 3; ++i) g.fillRect (254.0f + (float) i * 7.0f, 20.0f, 4.0f, 22.0f);
+        g.setColour (theme::acid);
+        g.setOpacity (0.55f + 0.45f * pagePos);
+        for (int i = 0; i < 3; ++i) g.fillRect (208.0f + (float) i * 7.0f, 20.0f, 4.0f, 22.0f);
 
         // footer
         g.setColour (theme::seam);
@@ -505,7 +506,7 @@ public:
     void tick (float dt)
     {
         // page slide
-        if (Animated::ease (pagePos, (float) page, dt, 13.0f)) { layoutPages(); repaint (200, 12, 90, 40); }
+        if (Animated::ease (pagePos, (float) page, dt, 13.0f)) { layoutPages(); repaint (150, 12, 90, 40); }
         if (reverse.isVisible()) reverse.tick (dt); else reverse.settle();
         if (chop.isVisible()) chop.tick (dt);
         compare.tick (dt);

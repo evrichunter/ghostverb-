@@ -1,12 +1,12 @@
 # Third-party notices
 
-GHOST VERB is free software released under the **GNU Affero General Public License v3** (see `LICENSE`),
+SPOILER (formerly GHOST VERB) is free software released under the **GNU Affero General Public License v3** (see `LICENSE`),
 copyright (C) 2026 Evric Hunter.
 
 ## JUCE 8
 - https://juce.com - (C) Raw Material Software Limited.
 - Used under the **AGPLv3** option of the JUCE 8 license. Because the plugin links JUCE under the AGPLv3,
-  the complete corresponding source code of GHOST VERB must remain available to everyone who receives the plugin
+  the complete corresponding source code of SPOILER must remain available to everyone who receives the plugin
   (this repository). Redistributions of the binary must keep this notice and the `LICENSE` file.
 - JUCE 8 bundles its own third-party code (FreeType, HarfBuzz, SheenBidi, zlib, libpng, libjpeg, FLAC, Ogg Vorbis, VST3 SDK…),
   each under its own license. See `modules/**/LICENSE*` and the license headers inside the JUCE repository.

@@ -19,7 +19,7 @@ GhostVerbAudioProcessor::GhostVerbAudioProcessor()
     raw = { get (ids::pcOn), get (ids::pcSens), get (ids::pcThreshold), get (ids::pcLength), get (ids::pcReps), get (ids::pcSync),
             get (ids::pcRate), get (ids::pcRateMs), get (ids::pcPreRoll), get (ids::pcMix), get (ids::pcLookahead), get (ids::bypass) };
 
-    rendersFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("GHOST VERB");
+    rendersFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("SPOILER");
 
     // temp folder for this instance; also sweep leftovers (> 1 day) from crashed sessions
     for (const auto& d : tempRoot().findChildFiles (juce::File::findDirectories, false))
@@ -220,7 +220,7 @@ void GhostVerbAudioProcessor::setCaptureLimitSeconds (double s) { capture.setLim
 juce::File GhostVerbAudioProcessor::makeTempFile (int lengthIndex, double bpm)
 {
     static const char* names[] = { "quarter-bar", "half-bar", "1-bar" };
-    return sessionDir.getChildFile ("GhostVerb_" + juce::String (names[juce::jlimit (0, 2, lengthIndex)])
+    return sessionDir.getChildFile ("Spoiler_" + juce::String (names[juce::jlimit (0, 2, lengthIndex)])
                                     + "_" + juce::String (juce::roundToInt (bpm)) + "bpm_"
                                     + juce::String (++tempCounter) + ".wav");
 }
@@ -297,7 +297,7 @@ juce::File GhostVerbAudioProcessor::getFileForDrag (juce::String& error)
     if (out == nullptr) { error = "Generate first"; return {}; }
     if (draggedOutput.lock() == out && draggedFile.existsAsFile()) return draggedFile;
 
-    const auto stem = out->file != juce::File() ? out->file.getFileNameWithoutExtension().upToLastOccurrenceOf ("_", false, false) : juce::String ("GhostVerb");
+    const auto stem = out->file != juce::File() ? out->file.getFileNameWithoutExtension().upToLastOccurrenceOf ("_", false, false) : juce::String ("Spoiler");
     const auto target = rendersFolder.getNonexistentChildFile (stem + "_" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"), ".wav", false);
     if (! AudioRenderer::writeWav24 (out->audio, out->sampleRate, target, error)) return {};
 
@@ -338,7 +338,7 @@ juce::File GhostVerbAudioProcessor::getChopsFileForDrag (juce::String& error)
     const auto audio = renderChops (false);
     if (audio.getNumSamples() <= 0) { error = "Play the vocal first: no word has been captured yet"; return {}; }
 
-    const auto target = rendersFolder.getNonexistentChildFile ("PreChop_" + juce::String (s.repetitions) + "x_" + juce::String (juce::roundToInt (getHostInfo().bpm)) + "bpm_"
+    const auto target = rendersFolder.getNonexistentChildFile ("Spoiler_chops_" + juce::String (s.repetitions) + "x_" + juce::String (juce::roundToInt (getHostInfo().bpm)) + "bpm_"
                                                                + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"), ".wav", false);
     if (! AudioRenderer::writeWav24 (audio, getRate(), target, error)) return {};
     draggedChopsKey = key;

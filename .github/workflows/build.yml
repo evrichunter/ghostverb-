@@ -1,4 +1,4 @@
-name: Build GHOST VERB (Windows x64 VST3)
+name: Build SPOILER (Windows x64 VST3)
 
 on:
   push:
@@ -31,28 +31,28 @@ jobs:
 
       - name: Verify the VST3 exists and collect it
         run: |
-          $vst3 = Get-ChildItem -Path build -Recurse -Filter "GHOST VERB.vst3" -Directory | Select-Object -First 1
-          if (-not $vst3) { throw "GHOST VERB.vst3 was not generated" }
+          $vst3 = Get-ChildItem -Path build -Recurse -Filter "SPOILER.vst3" -Directory | Select-Object -First 1
+          if (-not $vst3) { throw "SPOILER.vst3 was not generated" }
           $bin = Get-ChildItem -Path $vst3.FullName -Recurse -File -Filter "*.vst3" | Select-Object -First 1
           if (-not $bin) { throw "VST3 binary missing inside the bundle" }
           Write-Host "OK: $($bin.FullName) ($([math]::Round($bin.Length/1MB,2)) MB)"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item -Recurse -Force $vst3.FullName "dist\GHOST VERB.vst3"
+          Copy-Item -Recurse -Force $vst3.FullName "dist\SPOILER.vst3"
           Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md dist\
 
       - name: Upload artifact (download it from the Actions run page)
         uses: actions/upload-artifact@v4
         with:
-          name: GHOST-VERB-2.0.0-Windows-x64-VST3
+          name: SPOILER-2.1.0-Windows-x64-VST3
           path: dist/
           if-no-files-found: error
 
       - name: Zip for release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: Compress-Archive -Path dist\* -DestinationPath GHOST-VERB-2.0.0-Windows-x64-VST3.zip
+        run: Compress-Archive -Path dist\* -DestinationPath SPOILER-2.1.0-Windows-x64-VST3.zip
 
       - name: Attach to GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: GHOST-VERB-2.0.0-Windows-x64-VST3.zip
+          files: SPOILER-2.1.0-Windows-x64-VST3.zip

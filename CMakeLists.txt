@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(GhostVerb VERSION 2.0.0 LANGUAGES C CXX)
+project(GhostVerb VERSION 2.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -72,7 +72,7 @@ juce_add_plugin(GhostVerb
     COMPANY_NAME                "Evric Hunter"
     PLUGIN_MANUFACTURER_CODE    Evhu
     PLUGIN_CODE                 GHVB
-    PRODUCT_NAME                "GHOST VERB"
+    PRODUCT_NAME                "SPOILER"            # display / file name only. Sessions are found through the two codes above: never change those
     VERSION                     ${PROJECT_VERSION}
     FORMATS                     VST3
     IS_SYNTH                    FALSE

@@ -46,7 +46,7 @@ bool PresetManager::isPresetParameter (const juce::String& id) { return id != id
 
 juce::File PresetManager::userFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("GhostVerb").getChildFile ("Presets");
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Spoiler").getChildFile ("Presets");
 }
 
 std::vector<PresetManager::Entry> PresetManager::list() const
@@ -55,6 +55,8 @@ std::vector<PresetManager::Entry> PresetManager::list() const
     for (const auto& f : factoryPresets()) out.push_back ({ f.name, f.category, {} });
 
     auto files = userFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension);
+    files.addArray (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("GhostVerb/Presets")      // saved before the plugin was renamed
+                        .findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension));
     files.sort();
     for (const auto& f : files) out.push_back ({ f.getFileNameWithoutExtension(), "USER", f });
     return out;
